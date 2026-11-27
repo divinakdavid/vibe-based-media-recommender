@@ -40,6 +40,7 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         │                               podcast_episodes, tag, has_tag, and the view media_with_type
         ├── schema_activity.sql         tracks, reviews, review_tags, recommends
         ├── checks.sql                  20 CHECK constraints
+        ├── indexes.sql                 3 secondary indexes: media.title, media.release_year, tracks.media_status
         ├── seed_data.sql               sample data for every table
         │
         ├── crud_operations.sql         INSERT / UPDATE / DELETE on every table
@@ -49,7 +50,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── grouping_queries.sql        Sprint 2: Grouping & Aggregation: DISTINCT, GROUP BY + COUNT, ANY_VALUE, WHERE vs HAVING, MIN/MAX/SUM/AVG of durations, OLAP-style report
         ├── grouping_queries_tests.sql  Sprint 2: PASS/FAIL checks for grouping_queries.sql (27 checks, read-only)
         ├── subquery_queries.sql        Sprint 2: Sub-queries: IN / NOT IN, EXISTS / NOT EXISTS, ALL, WITH, correlated sub-queries, sub-queries in the SELECT list, an aggregate over an aggregate
-        ├── subquery_tests.sql          Sprint 2: PASS/FAIL checks for subquery_queries.sql (25 checks, read-only)
+        ├── subquery_tests.sql          Sprint 2: PASS/FAIL checks for subquery_queries.sql and rewrite_queries.sql (29 checks, read-only)
+        ├── rewrite_queries.sql         three sub-queries rewritten as joins (IN, NOT EXISTS, correlated AVG)
         ├── advanced_queries.sql        Sprint 2: 10 queries: how foreign keys affect INSERT / UPDATE / DELETE, and how NULLs change query results
         ├── advanced_tests.sql          Sprint 2: PASS/FAIL checks for advanced_queries.sql (22 checks, rolls itself back)
         ├── alter_table.sql             ALTER TABLE demo: add a column, fill it, remove it
@@ -58,6 +60,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── fk_tests.sql                tests every ON DELETE / ON UPDATE policy (RESTRICT refusals and CASCADEs)
         ├── normalisation_tests.sql     8 tests showing the normal-form claims hold (no redundancy or anomalies)
         ├── minimal_basis_tests.sql     23 checks that the minimal basis holds, is enforced and cannot be made smaller
+        ├── load_10k.sql                adds ~10,000 generated media items (and users, tags, tracks) for EXPLAIN testing
+        ├── query_algorithms_tests.sql  needs load_10k.sql: indexes before/after, B+-tree inputs, rewrites, pushdown (21 checks)
         ├── load_csv.sql                loads new rows from ../data/*.csv
         └── queries_stretch.sql         optional recommendation queries (GROUP BY, COUNT, NOT EXISTS)
 ```
@@ -74,8 +78,8 @@ mysql -u root -p
 SOURCE run_all.sql;
 ```
 
-This creates the `media_tracker` database, builds the 18 tables and one view, adds the constraints and
-sample data, then runs the CRUD, query, ALTER TABLE, SELECT-FROM-WHERE, grouping, sub-query and advanced SQL demos with their tests, and the integrity audit. It prints their results
+This creates the `media_tracker` database, builds the 18 tables and one view, adds the constraints, the
+three indexes and the sample data, then runs the CRUD, query, ALTER TABLE, SELECT-FROM-WHERE, grouping, sub-query, rewrite and advanced SQL demos with their tests, and the integrity audit. It prints their results
 and finishes with no errors. The last table it prints is the audit: every `violations` value must be `0`.
 It is safe to run again: it drops and rebuilds everything first (so it deletes the data in these tables).
 
@@ -90,8 +94,8 @@ WHERE CONSTRAINT_SCHEMA = 'media_tracker';     -- 20 rows
 
 **MySQL Workbench:** `SOURCE` is not supported there. Open each file and run it (lightning-bolt button)
 in this order: `setup` → `drop_all` → `schema_users_groups` → `schema_media` → `schema_activity` →
-`checks` → `seed_data`. After that, `crud_operations`, `queries`, `alter_table`, `sfw_queries`, `grouping_queries`,
-`subquery_queries`, `advanced_queries`, their `_tests` files and `integrity_audit` can be run in any order.
+`checks` → `indexes` → `seed_data`. After that, `crud_operations`, `queries`, `alter_table`, `sfw_queries`, `grouping_queries`,
+`subquery_queries`, `rewrite_queries`, `advanced_queries`, their `_tests` files and `integrity_audit` can be run in any order.
 
 ## What each script does
 
@@ -104,9 +108,13 @@ in this order: `setup` → `drop_all` → `schema_users_groups` → `schema_medi
 | `grouping_queries.sql`| Grouping & Aggregation, read-only. Each query lists its English question, output schema, source tables, predicates and expected result: `DISTINCT` removing duplicates from a 3-constraint search, `GROUP BY` + `COUNT` ranking media by number of vibes, `ANY_VALUE` / `MIN` for columns not determined by the group, `WHERE` vs `HAVING`, and `MIN` / `MAX` / `SUM` / `AVG` / `COUNT` over durations and release years, and an OLAP-style report that groups by release era, media type and vibe. |
 | `grouping_queries_tests.sql` | Runs every query in `grouping_queries.sql` and prints `PASS`/`FAIL` against the expected result. Read-only, so it can be rerun. Run with `mysql -t -u root -p < grouping_queries_tests.sql`. |
 | `subquery_queries.sql` | Sprint 3, sub-queries, read-only. Each query lists its English question, its relational algebra, why a sub-query is needed and the expected result: `IN` nested three levels deep, `NOT EXISTS` and the `NOT IN` / `NULL` trap, "for all" questions, `ALL`, correlated sub-queries, sub-queries in the `SELECT` list, an average of counts, and a recommendation built with `WITH`. |
-| `subquery_tests.sql` | Runs every query in `subquery_queries.sql` and prints `PASS`/`FAIL` against the expected result (25 checks). Read-only, so it can be rerun. Run with `mysql -t -u root -p < subquery_tests.sql`. |
+| `subquery_tests.sql` | Runs every query in `subquery_queries.sql` and prints `PASS`/`FAIL` against the expected result, then checks that each join in `rewrite_queries.sql` returns the same rows as its sub-query (29 checks). Read-only, so it can be rerun. Run with `mysql -t -u root -p < subquery_tests.sql`. |
 | `advanced_queries.sql` | Advanced SQL, 10 queries, each with its expected result. Q1–Q5: how foreign keys affect `INSERT`, `UPDATE` and `DELETE` (a missing parent, `CASCADE` two levels deep, `RESTRICT` refusing a delete and a key change). Q6–Q10: how `NULL` changes results (three-valued logic, joins on a column with NULLs, `NOT IN` vs `NOT EXISTS`, a condition in `ON` vs `WHERE` of a `LEFT JOIN`, aggregates skipping NULL). Everything is rolled back, so no data changes. |
 | `advanced_tests.sql` | Runs every query in `advanced_queries.sql` and prints `PASS`/`FAIL` against the expected result (22 checks). Rolls itself back, so it can be rerun. Run with `mysql -t -u root -p < advanced_tests.sql`. |
+| `rewrite_queries.sql` | Three sub-queries from `subquery_queries.sql` and the join that replaces each: `IN` → `JOIN` + `DISTINCT`, `NOT EXISTS` → `LEFT JOIN … IS NULL`, a correlated `AVG` → a join to per-show averages. Each lists why the two are equivalent and its expected result. Read-only. Tested by `subquery_tests.sql` T10. |
+| `indexes.sql` | Creates `idx_media_title`, `idx_media_release_year` and `idx_tracks_media_status`. Part of the build. |
+| `load_10k.sql` | See below. |
+| `query_algorithms_tests.sql` | See below. |
 | `alter_table.sql` | `DESCRIBE reviews`, adds a nullable `rating` column with a 1–5 CHECK, fills it for one review, then drops it again. |
 | `integrity_audit.sql` | Read-only. One row per foreign key (22) plus two checks on the media child tables, each with a `violations` count that must be `0`. |
 | `check_tests.sql` | See below. |
@@ -212,12 +220,13 @@ test, and all are SELECTs, so no data changes. Run `subquery_tests.sql` after `s
 | T7 | Multiple aggregations | Average number of vibes per media type (an average of counts); the type with the highest average (`WITH` + `ALL`) |
 | T8 | `WITH`: named steps | Items finished by someone a user follows and not yet tracked by them: one for grace, none for muskan |
 | T9 | Nothing changed | users, media and has_tag keep their seed row counts |
+| T10 | Sub-queries rewritten as joins (`rewrite_queries.sql`) | Each join returns exactly the same rows as its sub-query, compared row for row: `IN` → `JOIN` + `DISTINCT` (and without `DISTINCT` the join repeats items with two matching tags, 8 rows instead of 5); `NOT EXISTS` → `LEFT JOIN … IS NULL`; correlated `AVG` → `JOIN` to per-show averages |
 
 ```bash
 mysql -t -u root -p < subquery_tests.sql
 ```
 
-You should see **25 result rows, every one ending in `PASS`**.
+You should see **29 result rows, every one ending in `PASS`**.
 
 ### Testing advanced SQL: `advanced_tests.sql`
 
@@ -245,6 +254,36 @@ mysql -t -u root -p < advanced_tests.sql
 ```
 
 You should see **22 result rows, every one ending in `PASS`**.
+
+### Analysing query algorithms: `load_10k.sql` and `query_algorithms_tests.sql`
+
+These tests need about 10,000 rows, so they run on a larger data set instead of the seed data.
+`load_10k.sql` adds 10,000 generated media items, plus users, tags, episodes and 20,000 tracks. It is
+not part of `run_all.sql` on purpose, because the other tests check exact row counts on the seed
+data. From the `sql` folder, in `mysql`:
+
+```sql
+SOURCE run_all.sql;                  -- clean database, all the seed-data tests
+SOURCE load_10k.sql;                 -- prints a counts table: every rows value must equal expected
+SOURCE query_algorithms_tests.sql;   -- or: mysql -t -u root -p < query_algorithms_tests.sql
+```
+
+Run `load_10k.sql` once per build. A second run prints `Duplicate entry 'load_user_001'` and adds
+another 10,000 media items that have no child row. If that happens, run `run_all.sql` and load
+again; `run_all.sql` is also the way back to the small data.
+
+| # | Shows | Test |
+|---|---|---|
+| T0 | The 10,000-row data is loaded once | At least 10,000 media rows; media and tracks are 10,007 and 20,003 |
+| T1 | Indexes on title, release_year and media_status | EXPLAIN before (`ALL`, every row) and after (`ref` on the index). Each query examines at least 90% fewer rows, takes at least 50% less time and returns the same rows (measured: 98–99.99% fewer rows, 93–99% less time) |
+| T2 | Inputs for the B+-tree I/O costs worked out by hand | Each of the 5 trees has 2 levels, as calculated; the cost constants; EXPLAIN for a lookup, a range and an insert; the range examines exactly its 660 matching rows |
+| T3 | The three rewrites on the 10k data | Each join returns the same rows as its sub-query; rows read by each |
+| T4 | Selection pushdown through a join | Filter after the join, before it, and with pushdown blocked all return the same 400 rows. T4f reports whether before and after give the same plan (they do: MySQL pushes the filter down itself). Blocking the pushdown reads more rows, with and without the index |
+
+You should see **21 result rows ending in `PASS`**, and T4f showing `SAME PLAN`. Times depend on the
+machine; the thresholds do not. The file drops and recreates the three indexes, so it ends with them
+in place, and it changes no data. It needs `performance_schema` (on by default) and the `RELOAD`
+privilege for `FLUSH STATUS`; root has both. 
 
 ### Loading the CSV files: `load_csv.sql`
 
@@ -291,6 +330,10 @@ are at the top of the file. If you see *"Loading local data is disabled"*, one o
 - **Data types.** `INT` ids with `AUTO_INCREMENT`, `VARCHAR` for names, `TEXT` for summaries and reviews, and
   `DECIMAL(5,2)` for durations in decimal minutes (`3.50` means 3 min 30 s, not 3:50). A `NULL` means "unknown"
   (for example a book without an ISBN).
+- **Indexes.** MySQL already indexes every primary key, `UNIQUE` column and foreign key. `indexes.sql`
+  adds three secondary indexes for the most common filters: `media.title`, `media.release_year` and
+  `tracks.media_status`. On the 10k data they cut the rows examined by 98–99.99%; inserts into `media`
+  now update three B+-trees instead of one. Evidence: `query_algorithms_tests.sql`.
 - **Constraints.** `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE` and `NOT NULL` in the schema files, plus 20 named
   `CHECK` constraints in `checks.sql` (value lists, positive numbers and durations, valid years, simple email and
   ISBN-length rules, no self-follows, no blank text).
