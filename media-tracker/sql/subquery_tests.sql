@@ -11,6 +11,8 @@
 --   T7  Multiple aggregations: an average of counts, and WITH + ALL on the averages
 --   T8  WITH: a recommendation built from named steps
 --   T9  Everything is a SELECT: the data is unchanged afterwards
+--   T10 Three sub-queries rewritten as joins (rewrite_queries.sql) return the same rows:
+--       IN -> JOIN + DISTINCT, NOT EXISTS -> LEFT JOIN ... IS NULL, correlated AVG -> grouped JOIN
 --
 -- Every check compares the rows a query returns, turned into one string, with the expected
 -- string. Rows are joined with commas and the columns of a row with colons; "(none)" means the
@@ -409,3 +411,93 @@ SET @actual = (SELECT CONCAT_WS(',', (SELECT COUNT(*) FROM users),
                                      (SELECT COUNT(*) FROM has_tag)));
 SELECT 'T9 users, media, has_tag unchanged' AS test, '3,7,14' AS expected, @actual AS actual,
        IF(@actual = '3,7,14', 'PASS', 'FAIL') AS result;
+
+-- ---------------------------------------------------------------------
+-- T10 Sub-queries rewritten as joins (the queries are in rewrite_queries.sql)
+--     The sub-queries are T1a, T2b and T5a above. Each join must return exactly the same rows,
+--     compared row for row on every column, so these checks hold on any data, not only the seed.
+-- ---------------------------------------------------------------------
+-- T10a  R1: IN (a semi-join)  ->  JOIN + DISTINCT
+SET @sub = (
+    SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(':', q.media_id, q.title) ORDER BY q.media_id, q.title), '(none)')
+    FROM (
+        SELECT m.media_id, m.title
+        FROM media AS m
+        WHERE m.media_id IN (SELECT h.media_id
+                             FROM has_tag AS h
+                             WHERE h.tag_id IN (SELECT rt.tag_id
+                                                FROM review_tags AS rt
+                                                WHERE rt.user_id = (SELECT u.user_id
+                                                                    FROM users AS u
+                                                                    WHERE u.username = 'muskan')))
+    ) AS q);
+SET @join = (
+    SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(':', q.media_id, q.title) ORDER BY q.media_id, q.title), '(none)')
+    FROM (
+        SELECT DISTINCT m.media_id, m.title
+        FROM users AS u
+        JOIN review_tags AS rt ON rt.user_id = u.user_id
+        JOIN has_tag     AS h  ON h.tag_id   = rt.tag_id
+        JOIN media       AS m  ON m.media_id = h.media_id
+        WHERE u.username = 'muskan'
+    ) AS q);
+SELECT 'T10a R1 JOIN + DISTINCT = IN sub-query' AS test, @sub AS expected, @join AS actual,
+       IF(@join <=> @sub, 'PASS', 'FAIL') AS result;
+
+-- T10b  Without DISTINCT the join repeats an item once per matching tag, so DISTINCT is needed
+SET @actual = (
+    SELECT IFNULL(GROUP_CONCAT(q.media_id ORDER BY q.media_id), '(none)')
+    FROM (
+        SELECT m.media_id
+        FROM users AS u
+        JOIN review_tags AS rt ON rt.user_id = u.user_id
+        JOIN has_tag     AS h  ON h.tag_id   = rt.tag_id
+        JOIN media       AS m  ON m.media_id = h.media_id
+        WHERE u.username = 'muskan'
+    ) AS q);
+SELECT 'T10b R1 the join without DISTINCT has duplicates' AS test, '1,1,2,5,5,6,6,7' AS expected,
+       @actual AS actual, IF(@actual = '1,1,2,5,5,6,6,7', 'PASS', 'FAIL') AS result;
+
+-- T10c  R2: NOT EXISTS (an anti-join)  ->  LEFT JOIN ... IS NULL
+SET @sub = (
+    SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(':', q.user_id, q.username) ORDER BY q.user_id, q.username), '(none)')
+    FROM (
+        SELECT u.user_id, u.username
+        FROM users AS u
+        WHERE NOT EXISTS (SELECT 1 FROM reviews AS r WHERE r.user_id = u.user_id)
+    ) AS q);
+SET @join = (
+    SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(':', q.user_id, q.username) ORDER BY q.user_id, q.username), '(none)')
+    FROM (
+        SELECT u.user_id, u.username
+        FROM users AS u
+        LEFT JOIN reviews AS r ON r.user_id = u.user_id
+        WHERE r.user_id IS NULL
+    ) AS q);
+SELECT 'T10c R2 LEFT JOIN ... IS NULL = NOT EXISTS' AS test, @sub AS expected, @join AS actual,
+       IF(@join <=> @sub, 'PASS', 'FAIL') AS result;
+
+-- T10d  R3: correlated sub-query with AVG  ->  JOIN to a grouped derived table
+SET @sub = (
+    SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(':', q.media_id, q.season_number, q.episode_number, q.title, q.duration_minutes)
+                               ORDER BY q.media_id, q.season_number, q.episode_number), '(none)')
+    FROM (
+        SELECT e.media_id, e.season_number, e.episode_number, e.title, e.duration_minutes
+        FROM tv_episodes AS e
+        WHERE e.duration_minutes > (SELECT AVG(e2.duration_minutes)
+                                    FROM tv_episodes AS e2
+                                    WHERE e2.media_id = e.media_id)
+    ) AS q);
+SET @join = (
+    SELECT IFNULL(GROUP_CONCAT(CONCAT_WS(':', q.media_id, q.season_number, q.episode_number, q.title, q.duration_minutes)
+                               ORDER BY q.media_id, q.season_number, q.episode_number), '(none)')
+    FROM (
+        SELECT e.media_id, e.season_number, e.episode_number, e.title, e.duration_minutes
+        FROM tv_episodes AS e
+        JOIN (SELECT media_id, AVG(duration_minutes) AS avg_minutes
+              FROM tv_episodes
+              GROUP BY media_id) AS a ON a.media_id = e.media_id
+        WHERE e.duration_minutes > a.avg_minutes
+    ) AS q);
+SELECT 'T10d R3 grouped JOIN = correlated sub-query' AS test, @sub AS expected, @join AS actual,
+       IF(@join <=> @sub, 'PASS', 'FAIL') AS result;
