@@ -4,7 +4,8 @@
 --
 -- ISA: each child table uses media_id as its primary key AND as a foreign key to media,
 -- so a book "is a" media item. Each media row is meant to be in exactly one child table.
--- MySQL cannot declare that rule, so integrity_audit.sql checks it.
+-- MySQL cannot fully declare that rule, so triggers.sql enforces the "not two" half (a second child
+-- row is refused) and integrity_audit.sql checks both halves, including "at least one".
 -- The type of an item is not stored: it is whichever child table holds the row
 -- (see the media_with_type view at the end of the ISA section).
 --

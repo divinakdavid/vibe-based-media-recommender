@@ -39,24 +39,26 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── schema_media.sql            media, books, tv_shows, movies, podcasts, songs, tv_episodes,
         │                               podcast_episodes, tag, has_tag, and the view media_with_type
         ├── schema_activity.sql         tracks, reviews, review_tags, recommends
-        ├── checks.sql                  20 CHECK constraints
+        ├── checks.sql                  27 CHECK constraints
+        ├── triggers.sql                10 triggers: each media item is in exactly one child table
         ├── indexes.sql                 3 secondary indexes: media.title, media.release_year, tracks.media_status
         ├── seed_data.sql               sample data for every table
         │
         ├── crud_operations.sql         INSERT / UPDATE / DELETE on every table
         ├── queries.sql                 basic joins, filtering and sorting
-        ├── sfw_queries.sql             Sprint 2: SELECT-FROM-WHERE queries (complex conditions, constraints as queries, self-join, DML)
-        ├── sfw_tests.sql               Sprint 2: PASS/FAIL checks for sfw_queries.sql (rolls itself back)
-        ├── grouping_queries.sql        Sprint 2: Grouping & Aggregation: DISTINCT, GROUP BY + COUNT, ANY_VALUE, WHERE vs HAVING, MIN/MAX/SUM/AVG of durations, OLAP-style report
-        ├── grouping_queries_tests.sql  Sprint 2: PASS/FAIL checks for grouping_queries.sql (27 checks, read-only)
-        ├── subquery_queries.sql        Sprint 2: Sub-queries: IN / NOT IN, EXISTS / NOT EXISTS, ALL, WITH, correlated sub-queries, sub-queries in the SELECT list, an aggregate over an aggregate
-        ├── subquery_tests.sql          Sprint 2: PASS/FAIL checks for subquery_queries.sql and rewrite_queries.sql (29 checks, read-only)
-        ├── rewrite_queries.sql         three sub-queries rewritten as joins (IN, NOT EXISTS, correlated AVG)
-        ├── advanced_queries.sql        Sprint 2: 10 queries: how foreign keys affect INSERT / UPDATE / DELETE, and how NULLs change query results
-        ├── advanced_tests.sql          Sprint 2: PASS/FAIL checks for advanced_queries.sql (22 checks, rolls itself back)
+        ├── sfw_queries.sql             SELECT-FROM-WHERE queries (complex conditions, constraints as queries, self-join, DML)
+        ├── sfw_tests.sql               PASS/FAIL checks for sfw_queries.sql (rolls itself back)
+        ├── grouping_queries.sql        Grouping & Aggregation: DISTINCT, GROUP BY + COUNT, ANY_VALUE, WHERE vs HAVING, MIN/MAX/SUM/AVG of durations, OLAP-style report
+        ├── grouping_queries_tests.sql  PASS/FAIL checks for grouping_queries.sql (27 checks, read-only)
+        ├── subquery_queries.sql        Sub-queries: IN / NOT IN, EXISTS / NOT EXISTS, ALL, WITH, correlated sub-queries, sub-queries in the SELECT list, an aggregate over an aggregate
+        ├── subquery_tests.sql          PASS/FAIL checks for subquery_queries.sql and rewrite_queries.sql (29 checks, read-only)
+        ├── rewrite_queries.sql         3 sub-queries rewritten as joins (IN, NOT EXISTS, correlated AVG)
+        ├── advanced_queries.sql        10 queries: how foreign keys affect INSERT / UPDATE / DELETE, and how NULLs change query results
+        ├── advanced_tests.sql          PASS/FAIL checks for advanced_queries.sql (22 checks, rolls itself back)
         ├── alter_table.sql             ALTER TABLE demo: add a column, fill it, remove it
         ├── integrity_audit.sql         counts orphaned rows for every foreign key, and checks each media item is in one child table
-        ├── check_tests.sql             24 statements that are meant to be rejected by the constraints
+        ├── check_tests.sql             25 statements that are meant to be rejected by the constraints and triggers
+        ├── constraint_tests.sql        27 PASS/FAIL checks: the triggers and the 7 newest (missing in Sprint 2 & security related) CHECK constraints
         ├── fk_tests.sql                tests every ON DELETE / ON UPDATE policy (RESTRICT refusals and CASCADEs)
         ├── normalisation_tests.sql     8 tests showing the normal-form claims hold (no redundancy or anomalies)
         ├── minimal_basis_tests.sql     23 checks that the minimal basis holds, is enforced and cannot be made smaller

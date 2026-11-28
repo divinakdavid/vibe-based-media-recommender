@@ -130,12 +130,13 @@ INSERT INTO tracks (user_id, media_id, media_status)
 VALUES (3, 1, 'binge_watching');
 
 -- ---------------------------------------------------------------------
--- KNOWN LIMITATION (this one is ACCEPTED, it does not fail)
--- Each media item is meant to be in exactly one child table, but MySQL cannot declare that rule
--- across tables. Media 903 is a movie, yet nothing stops it also being added to books, and the
--- setup rows above are media rows with no child row at all. integrity_audit.sql reports both
--- kinds of problem; they are rules the data entry has to respect.
+-- TEST 25: the trigger trg_books_one_child_insert (triggers.sql).
+-- Each media item must be in exactly one child table, and MySQL cannot declare that rule with a
+-- CHECK, so a trigger enforces it. Media 903 is a movie; adding it to books is refused.
+-- Test first gives 903 its own movie row (that one is fine), then tries to put it in books as well.
 -- ---------------------------------------------------------------------
+INSERT INTO movies (media_id, director, duration_minutes) VALUES (903, 'D', 100);
+
 INSERT INTO books (media_id, author, isbn, page_count)
 VALUES (903, 'Wrong table', NULL, NULL);
 

@@ -99,11 +99,10 @@ The other test scripts check the DDL itself:
 | Script | Shows | Expected result |
 |---|---|---|
 | `sql/check_tests.sql` | each CHECK constraint rejects bad data | 24 expected errors (22 × 3819, 1451, 1452) |
+| `sql/constraint_tests.sql` | the triggers refuse a second child row; each of the 7 newest CHECKs refuses a bad row |
 | `sql/fk_tests.sql` | every `ON DELETE` / `ON UPDATE` policy | 7 expected errors, then 19 counts equal to 0 |
 | `sql/integrity_audit.sql` | no orphaned rows; each media item is in one child table | 24 rows, every `violations` is 0 |
 
 ## Known limitation
 
-The database does not yet stop one media item from being in two child tables (e.g. `books`
-and `movies`). This is not a normalisation issue, and `sql/integrity_audit.sql` reports such rows.
-A trigger that refuses them is planned for next sprint.
+A media item can have no child row at all: its media row has to be inserted before its child so we cannot enforce a constraint of a parent row having a child row first, this is a classic chicken-egg problem.

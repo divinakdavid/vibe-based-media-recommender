@@ -5,6 +5,7 @@ SOURCE schema_users_groups.sql;
 SOURCE schema_media.sql;
 SOURCE schema_activity.sql;
 SOURCE checks.sql;
+SOURCE triggers.sql;
 SOURCE indexes.sql;
 SOURCE seed_data.sql;
 
@@ -21,9 +22,8 @@ SOURCE subquery_tests.sql;
 SOURCE rewrite_queries.sql;
 SOURCE advanced_queries.sql;
 SOURCE advanced_tests.sql;
-SOURCE integrity_audit.sql;      
-
--- 24 checks, every one must show 0 violations
+SOURCE constraint_tests.sql;
+SOURCE integrity_audit.sql;
 
 -- Not run here because they need extra setup. See the README:
 --   check_tests.sql      (statements that are meant to fail; needs mysql --force)
