@@ -8,6 +8,7 @@ SOURCE checks.sql;
 SOURCE triggers.sql;
 SOURCE indexes.sql;
 SOURCE seed_data.sql;
+SOURCE security.sql;
 
 -- ---------------- demos (each leaves the data as it found it) ----------------
 SOURCE crud_operations.sql;
@@ -32,3 +33,4 @@ SOURCE integrity_audit.sql;
 --   queries_stretch.sql  (optional advanced queries)
 --   load_10k.sql         (adds 10,000 generated items; the tests above expect the small seed data)
 --   query_algorithms_tests.sql  (indexes, EXPLAIN, pushdown; needs load_10k.sql first)
+--   security_tests.sh  (logs in as each account; run from a terminal with bash security_tests.sh)

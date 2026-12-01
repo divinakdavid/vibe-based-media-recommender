@@ -22,6 +22,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
 ├── README.md
 ├── .gitattributes                      keeps the CSV files on Unix line endings
 ├── .gitignore
+├── scripts/
+|   ├── security_tests.sh               51 PASS/FAIL checks, logging in as each account
 └── media-tracker/
     ├── data/                           CSV files read by load_csv.sql
     │   ├── media.csv, books.csv, movies.csv, songs.csv, has_tag.csv
@@ -29,7 +31,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
     │   ├── erd/erd_full.png            final entity-relationship diagram (also as erd_full.svg)
     │   ├── erd/erd_old.png             the original Sprint 1 ERD, before the changes
     │   ├── minimal_basis.md            minimal basis of the FDs (28 FDs), worked examples and 3NF synthesis
-    │   └── normalisation.md            FDs, keys and BCNF / 3NF / 4NF checks for all 18 tables
+    │   |── normalisation.md            FDs, keys and BCNF / 3NF / 4NF checks for all 18 tables
+    ├   └── security.md                 who may do what: accounts, privileges, the grant diagram
     └── sql/
         ├── run_all.sql                 builds the database, then runs the safe demos and the integrity audit
         │
@@ -42,6 +45,7 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── checks.sql                  27 CHECK constraints
         ├── triggers.sql                10 triggers: each media item is in exactly one child table
         ├── indexes.sql                 3 secondary indexes: media.title, media.release_year, tracks.media_status
+        ├── security.sql                3 views and 5 accounts with GRANTs (needs an administrator account)
         ├── seed_data.sql               sample data for every table
         │
         ├── crud_operations.sql         INSERT / UPDATE / DELETE on every table
@@ -64,6 +68,7 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── minimal_basis_tests.sql     23 checks that the minimal basis holds, is enforced and cannot be made smaller
         ├── load_10k.sql                adds ~10,000 generated media items (and users, tags, tracks) for EXPLAIN testing
         ├── query_algorithms_tests.sql  needs load_10k.sql: indexes before/after, B+-tree inputs, rewrites, pushdown (21 checks)
+        ├── security_cleanup.sql        drops the five accounts created for security tests
         ├── load_csv.sql                loads new rows from ../data/*.csv
         └── queries_stretch.sql         optional recommendation queries (GROUP BY, COUNT, NOT EXISTS)
 ```
