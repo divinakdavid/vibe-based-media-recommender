@@ -1,0 +1,38 @@
+/* ==========================================================================
+   THEME -- the only place that decides how the site looks.
+   Values below were taken from the "Vibe Based Media Recommender" title slide.
+   Change a value here and the whole site updates.
+   ========================================================================== */
+:root {
+  /* colours (from the slide deck) */
+  --color-bg: #f4f9ff;            /* page background */
+  --color-surface: #ffffff;       /* cards, header */
+  --color-text: #1b1740;          /* main text (deep indigo) */
+  --color-muted: #5d6192;         /* secondary text */
+  --color-border: #cfe0f5;
+  --color-accent: #4f4fa2;        /* film-reel purple: buttons, selected chips */
+  --color-accent-text: #ffffff;   /* text on top of the accent colour */
+  --color-accent-soft: #dcecff;   /* light-blue pill colour */
+  --color-title: #1f2064;         /* big headings */
+  --color-title-shadow: #f1d1e5;  /* pink glow behind big headings */
+  --color-danger: #c0392b;
+
+  /* one colour per media type (badges) */
+  --type-book: #ed763d;           /* orange book */
+  --type-tv_show: #43a9c5;        /* teal */
+  --type-movie: #ee96bf;          /* pink */
+  --type-podcast: #f3b703;        /* microphone yellow */
+  --type-song: #4f4fa2;           /* purple */
+  --badge-text: #1b1740;          /* text on the badges (song uses white, see index.css) */
+
+  /* typography */
+  --font-body: "Lexend", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Lexend", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --heading-weight: 700;
+
+  /* shape + spacing */
+  --radius: 22px;                 /* cards */
+  --radius-small: 999px;          /* pills: chips, buttons, inputs */
+  --shadow: 0 2px 0 rgb(79 79 162 / 10%);
+  --page-width: 1040px;
+}
