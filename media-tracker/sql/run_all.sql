@@ -7,6 +7,7 @@ SOURCE schema_activity.sql;
 SOURCE checks.sql;
 SOURCE triggers.sql;
 SOURCE indexes.sql;
+SOURCE recommend.sql;
 SOURCE seed_data.sql;
 SOURCE security.sql;
 
@@ -24,6 +25,7 @@ SOURCE rewrite_queries.sql;
 SOURCE advanced_queries.sql;
 SOURCE advanced_tests.sql;
 SOURCE constraint_tests.sql;
+SOURCE recommend_tests.sql;
 SOURCE integrity_audit.sql;
 
 -- Not run here because they need extra setup. See the README:

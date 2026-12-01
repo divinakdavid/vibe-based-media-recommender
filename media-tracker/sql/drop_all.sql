@@ -4,6 +4,9 @@ USE media_tracker;
 
 SET FOREIGN_KEY_CHECKS = 0;   -- lets us drop the tables in any order
 
+DROP PROCEDURE IF EXISTS recommend_media;
+DROP PROCEDURE IF EXISTS score_recommendations;
+
 DROP VIEW IF EXISTS finished_tracks;
 DROP VIEW IF EXISTS group_feed;
 DROP VIEW IF EXISTS users_public;

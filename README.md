@@ -45,6 +45,7 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── checks.sql                  27 CHECK constraints
         ├── triggers.sql                10 triggers: each media item is in exactly one child table
         ├── indexes.sql                 3 secondary indexes: media.title, media.release_year, tracks.media_status
+        ├── recommend.sql               ranked recommendations: the procedures recommend_media and score_recommendations
         ├── security.sql                3 views and 5 accounts with GRANTs (needs an administrator account)
         ├── seed_data.sql               sample data for every table
         │
@@ -63,6 +64,7 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── integrity_audit.sql         counts orphaned rows for every foreign key, and checks each media item is in one child table
         ├── check_tests.sql             25 statements that are meant to be rejected by the constraints and triggers
         ├── constraint_tests.sql        27 PASS/FAIL checks: the triggers and the 7 newest (missing in Sprint 2 & security related) CHECK constraints
+        ├── recommend_tests.sql         PASS/FAIL checks for recommend.sql (17 checks, rolls itself back)
         ├── fk_tests.sql                tests every ON DELETE / ON UPDATE policy (RESTRICT refusals and CASCADEs)
         ├── normalisation_tests.sql     8 tests showing the normal-form claims hold (no redundancy or anomalies)
         ├── minimal_basis_tests.sql     23 checks that the minimal basis holds, is enforced and cannot be made smaller
@@ -101,7 +103,7 @@ WHERE CONSTRAINT_SCHEMA = 'media_tracker';     -- 20 rows
 
 **MySQL Workbench:** `SOURCE` is not supported there. Open each file and run it (lightning-bolt button)
 in this order: `setup` → `drop_all` → `schema_users_groups` → `schema_media` → `schema_activity` →
-`checks` → `indexes` → `seed_data`. After that, `crud_operations`, `queries`, `alter_table`, `sfw_queries`, `grouping_queries`,
+`checks` → `indexes` → `recommend` → `seed_data`. After that, `crud_operations`, `queries`, `alter_table`, `sfw_queries`, `grouping_queries`,
 `subquery_queries`, `rewrite_queries`, `advanced_queries`, their `_tests` files and `integrity_audit` can be run in any order.
 
 ## What each script does
@@ -120,6 +122,8 @@ in this order: `setup` → `drop_all` → `schema_users_groups` → `schema_medi
 | `advanced_tests.sql` | Runs every query in `advanced_queries.sql` and prints `PASS`/`FAIL` against the expected result (22 checks). Rolls itself back, so it can be rerun. Run with `mysql -t -u root -p < advanced_tests.sql`. |
 | `rewrite_queries.sql` | Three sub-queries from `subquery_queries.sql` and the join that replaces each: `IN` → `JOIN` + `DISTINCT`, `NOT EXISTS` → `LEFT JOIN … IS NULL`, a correlated `AVG` → a join to per-show averages. Each lists why the two are equivalent and its expected result. Read-only. Tested by `subquery_tests.sql` T10. |
 | `indexes.sql` | Creates `idx_media_title`, `idx_media_release_year` and `idx_tracks_media_status`. Part of the build. |
+| `recommend.sql` | Creates `recommend_media(username, media_id, limit)`, which shows ranked recommendations, and its helper `score_recommendations`. Part of the build. See below. |
+| `recommend_tests.sql` | See below. |
 | `load_10k.sql` | See below. |
 | `query_algorithms_tests.sql` | See below. |
 | `alter_table.sql` | `DESCRIBE reviews`, adds a nullable `rating` column with a 1–5 CHECK, fills it for one review, then drops it again. |
@@ -130,6 +134,45 @@ in this order: `setup` → `drop_all` → `schema_users_groups` → `schema_medi
 | `minimal_basis_tests.sql` | See below. |
 | `load_csv.sql` | See below. |
 | `queries_stretch.sql` | Optional. Recommendations from a picked item, from viewing history and from friends, and the season and episode counts, which are derived by counting episodes. These use `GROUP BY`, `COUNT` and `NOT EXISTS`. |
+
+### Ranked recommendations: `recommend.sql` and `recommend_tests.sql`
+
+Pick an item and get a ranked list of **other types** of media that share its vibes:
+
+```sql
+CALL recommend_media('grace', 2, 3);   -- username, picked media_id (2 = Twin Peaks), how many to show
+```
+
+| rank_no | title | media_type | score | shared_vibes | friends_finished | groups_recommending |
+|---|---|---|---|---|---|---|
+| 1 | The Secret History | book | 85.00 | melancholy, mystery | 1 | 0 |
+| 2 | Serial | podcast | 45.00 | mystery | 0 | 1 |
+| 3 | Clair de Lune | song | 30.00 | melancholy | 0 | 0 |
+
+Items the user already tracks are left out, whatever their status. The score (0–100) has three parts:
+
+| Part | Points | Multiplied by |
+|---|---|---|
+| Vibes | 60 | shared vibes ÷ the picked item's vibes |
+| Friends | 25 | followed people who *finished* it ÷ people followed |
+| Groups | 15 | the user's groups that recommend it ÷ groups the user is in |
+
+- **Ties:** for equal scores, the closer match wins (shared vibes ÷ the item's own vibes). Items that are
+  still equal share a rank (`RANK()`) and are listed by title, then id. Above, four items tie for 3rd and one fits.
+- **Boosts:** friends and groups never add an item that shares no vibe, but together (up to 40 points) they
+  can lift an item above one that shares more vibes. The weights are a judgement call.
+- **Invalid input:** an unknown user, an unknown item (or one with no type) or a limit below 1 is refused with an error.
+- **Access:** the procedures run with the caller's own rights (`SQL SECURITY INVOKER`), and `security.sql`
+  grants no account `EXECUTE` on them.
+
+The tests run as part of `run_all.sql`. To run them alone, use the seed data only (no `load_csv.sql` or
+`load_10k.sql`), from the `sql` folder:
+
+```bash
+mysql -t -u root -p < recommend_tests.sql
+```
+
+You should see an example list, then **17 result rows, every one ending in `PASS`**. They roll back every change.
 
 ### Testing the constraints: `check_tests.sql`
 
