@@ -73,7 +73,7 @@ section() { echo; echo "== $1"; }
 echo "security_tests.sh: database $DB (accounts media_reader, tracking_app, media_curator, media_lead, media_intern)"
 
 # ---- known starting point: re-run security.sql ----
-out=$(admin < "$SQL_FILE" 2>&1 >/dev/null | grep -i error | head -1)
+out=$(admin < "$SQL_FILE" | grep -i error | head -1)
 if [ -n "$out" ]; then
     echo "Could not run security.sql as $ROOT_USER: $out"
     echo "Build the database first (run_all.sql) and check the root password."
