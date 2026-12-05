@@ -35,7 +35,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
     │   ├── minimal_basis.md            minimal basis of the FDs (28 FDs), worked examples and 3NF synthesis
     │   |── normalisation.md            FDs, keys and BCNF / 3NF / 4NF checks for all 18 tables
     |   |── security.md                 who may do what: accounts, privileges, the grant diagram
-    ├   └── acid.md                     ACID: add_media, isolation levels (and the one chosen), logging and recovery
+    |   |── acid.md                     ACID: add_media, isolation levels (and the one chosen), logging and recovery
+    ├   └── query_algorithms.md         indexes, B+-tree I/O costs, logical plans and selection pushdown, with a lecture-style summary
     └── sql/
         ├── run_all.sql                 builds the database, then runs the safe demos and the integrity audit
         │
@@ -342,6 +343,9 @@ what session A sees at each step and 8 `PASS` checks. Needs `run_all.sql` first.
   Run `bash scripts/binlog_restore_test.sh`.
 
 ### Analysing query algorithms: `load_10k.sql` and `query_algorithms_tests.sql`
+
+The full write-up (a one-page summary of the lecture ideas, the I/O costs worked out by hand, the plan trees and
+every measurement) is in `media-tracker/docs/query_algorithms.md`.
 
 These tests need about 10,000 rows, so they run on a larger data set instead of the seed data.
 `load_10k.sql` adds 10,000 generated media items, plus users, tags, episodes and 20,000 tracks. It is
