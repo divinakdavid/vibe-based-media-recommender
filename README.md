@@ -24,6 +24,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
 ├── .gitignore
 ├── scripts/
 |   ├── security_tests.sh               51 PASS/FAIL checks, logging in as each account
+|   ├── isolation_test.sh               two sessions at READ COMMITTED and REPEATABLE READ: what each sees
+|   ├── binlog_restore_test.sh          backup + binary-log replay: recovered rows match the expected rows
 └── media-tracker/
     ├── data/                           CSV files read by load_csv.sql
     │   ├── media.csv, books.csv, movies.csv, songs.csv, has_tag.csv
@@ -32,7 +34,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
     │   ├── erd/erd_old.png             the original Sprint 1 ERD, before the changes
     │   ├── minimal_basis.md            minimal basis of the FDs (28 FDs), worked examples and 3NF synthesis
     │   |── normalisation.md            FDs, keys and BCNF / 3NF / 4NF checks for all 18 tables
-    ├   └── security.md                 who may do what: accounts, privileges, the grant diagram
+    |   |── security.md                 who may do what: accounts, privileges, the grant diagram
+    ├   └── acid.md                     ACID: add_media, isolation levels (and the one chosen), logging and recovery
     └── sql/
         ├── run_all.sql                 builds the database, then runs the safe demos and the integrity audit
         │
@@ -46,6 +49,7 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── triggers.sql                10 triggers: each media item is in exactly one child table
         ├── indexes.sql                 3 secondary indexes: media.title, media.release_year, tracks.media_status
         ├── recommend.sql               ranked recommendations: the procedures recommend_media and score_recommendations
+        ├── add_media.sql               the procedure add_media(): a media row, its child row and its vibes in one transaction
         ├── security.sql                3 views and 5 accounts with GRANTs (needs an administrator account)
         ├── seed_data.sql               sample data for every table
         │
@@ -65,6 +69,8 @@ relational implementation as SQL (DDL, constraints, sample data, data loading, q
         ├── check_tests.sql             25 statements that are meant to be rejected by the constraints and triggers
         ├── constraint_tests.sql        27 PASS/FAIL checks: the triggers and the 7 newest (missing in Sprint 2 & security related) CHECK constraints
         ├── recommend_tests.sql         PASS/FAIL checks for recommend.sql (17 checks, rolls itself back)
+        ├── add_media_tests.sql         14 PASS/FAIL checks: a good call adds exactly 2 rows, a failing call changes none
+        ├── log_recovery.sql            worked undo/redo recovery from a log: recovered rows match the expected rows
         ├── fk_tests.sql                tests every ON DELETE / ON UPDATE policy (RESTRICT refusals and CASCADEs)
         ├── normalisation_tests.sql     8 tests showing the normal-form claims hold (no redundancy or anomalies)
         ├── minimal_basis_tests.sql     23 checks that the minimal basis holds, is enforced and cannot be made smaller
@@ -124,6 +130,9 @@ in this order: `setup` → `drop_all` → `schema_users_groups` → `schema_medi
 | `indexes.sql` | Creates `idx_media_title`, `idx_media_release_year` and `idx_tracks_media_status`. Part of the build. |
 | `recommend.sql` | Creates `recommend_media(username, media_id, limit)`, which shows ranked recommendations, and its helper `score_recommendations`. Part of the build. See below. |
 | `recommend_tests.sql` | See below. |
+| `add_media.sql` | Creates `add_media(type, title, year, summary, person, isbn, number, vibes, OUT id)`. See below. Part of the build. |
+| `add_media_tests.sql` | See below. |
+| `log_recovery.sql` | See below. |
 | `load_10k.sql` | See below. |
 | `query_algorithms_tests.sql` | See below. |
 | `alter_table.sql` | `DESCRIBE reviews`, adds a nullable `rating` column with a 1–5 CHECK, fills it for one review, then drops it again. |
@@ -305,6 +314,33 @@ mysql -t -u root -p < advanced_tests.sql
 
 You should see **22 result rows, every one ending in `PASS`**.
 
+### ACID: `add_media.sql`, `add_media_tests.sql`, `log_recovery.sql` and two scripts
+
+The full write-up (what each test shows, the isolation levels, and why REPEATABLE READ is the level we use) is
+in `media-tracker/docs/acid.md`.
+
+**Atomicity: `add_media()`.** One call inserts the `media` row, its child row (`books`, `tv_shows`, `movies`,
+`podcasts` or `songs`) and its `has_tag` rows in one transaction:
+
+```sql
+CALL add_media('movie', 'Tenet', 2020, 'A spy reverses time.', 'Christopher Nolan', NULL, 150, 'mystery, cozy', @id);
+```
+
+Any error rolls back all of it and reaches the caller unchanged. `add_media_tests.sql` shows row counts before and
+after each call (14 checks, all `PASS`): a good call adds exactly 2 rows (plus one per vibe), and each failing call
+(a CHECK on `media`, a CHECK on the child, a missing NOT NULL, a duplicate ISBN, an unknown vibe, an unknown type)
+adds 0. It runs with `run_all.sql` and removes its own test rows.
+
+**Isolation: `scripts/isolation_test.sh`.** Two `mysql` sessions at READ COMMITTED and at REPEATABLE READ; it prints
+what session A sees at each step and 8 `PASS` checks. Needs `run_all.sql` first. Run `bash scripts/isolation_test.sh`.
+
+**Durability.** Two demos, one of each kind of recovery:
+- `log_recovery.sql` (runs with `run_all.sql`): a worked undo/redo example. Four values, a log with 3 transactions, a
+  crash with T2 uncommitted; redo what committed, undo what did not. The recovered rows equal the expected rows (`PASS`).
+- `scripts/binlog_restore_test.sh`: a mysqldump backup, more committed work, a `DROP DATABASE`, then a restore plus a
+  `mysqlbinlog` replay up to just before the drop. Uses a scratch database. Needs the binary log on (the 8.0 default).
+  Run `bash scripts/binlog_restore_test.sh`.
+
 ### Analysing query algorithms: `load_10k.sql` and `query_algorithms_tests.sql`
 
 These tests need about 10,000 rows, so they run on a larger data set instead of the seed data.
@@ -392,9 +428,13 @@ are at the top of the file. If you see *"Loading local data is disabled"*, one o
 
 ## Known limitations
 
-- **"One child table per media item" is not enforced by MySQL.** Nothing stops a media item from having no child
-  row, or from also having a row in a second child table (for example a movie in `books`); a `CHECK` cannot compare
-  two tables. `integrity_audit.sql` reports both cases, and the last part of `check_tests.sql` demonstrates the gap.
+- **"One child table per media item" is enforced only in part.** The triggers in `triggers.sql` stop a media item
+  from getting a row in a second child table. MySQL cannot declare that every media item *has* a child row, so a
+  direct `INSERT INTO media` can still leave one with none. `add_media()` closes that gap for everything added through
+  it (media and child row in one transaction). To close it for everyone, give accounts `EXECUTE` on `add_media` and no
+  `INSERT` on `media`; `security.sql` does not grant `EXECUTE` yet. `integrity_audit.sql` reports both cases.
+- **`add_media()` and ids.** A failed call still uses up an AUTO_INCREMENT id, so `media_id` can have gaps. The vibes
+  must already exist in `tag`.
 - **Simple validation only.** The email check is a pattern (`x@y.z`, no spaces, one `@`) and the ISBN check only
   tests for 10 or 13 characters.
 - **Sample data is illustrative.** Titles are real, but some counts and durations are placeholders.

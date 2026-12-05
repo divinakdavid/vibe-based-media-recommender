@@ -4,6 +4,9 @@ USE media_tracker;
 
 SET FOREIGN_KEY_CHECKS = 0;   -- lets us drop the tables in any order
 
+DROP PROCEDURE IF EXISTS add_media;
+DROP PROCEDURE IF EXISTS wal_recover;
+DROP TABLE IF EXISTS wal_log, wal_disk, wal_expected;
 DROP PROCEDURE IF EXISTS recommend_media;
 DROP PROCEDURE IF EXISTS score_recommendations;
 

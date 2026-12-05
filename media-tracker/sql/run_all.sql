@@ -8,6 +8,7 @@ SOURCE checks.sql;
 SOURCE triggers.sql;
 SOURCE indexes.sql;
 SOURCE recommend.sql;
+SOURCE add_media.sql;
 SOURCE seed_data.sql;
 SOURCE security.sql;
 
@@ -26,6 +27,8 @@ SOURCE advanced_queries.sql;
 SOURCE advanced_tests.sql;
 SOURCE constraint_tests.sql;
 SOURCE recommend_tests.sql;
+SOURCE add_media_tests.sql;
+SOURCE log_recovery.sql;
 SOURCE integrity_audit.sql;
 
 -- Not run here because they need extra setup. See the README:
@@ -36,3 +39,5 @@ SOURCE integrity_audit.sql;
 --   load_10k.sql         (adds 10,000 generated items; the tests above expect the small seed data)
 --   query_algorithms_tests.sql  (indexes, EXPLAIN, pushdown; needs load_10k.sql first)
 --   security_tests.sh  (logs in as each account; run from a terminal with bash security_tests.sh)
+--   isolation_test.sh  (two sessions at READ COMMITTED and REPEATABLE READ; bash scripts/isolation_test.sh)
+--   binlog_restore_test.sh  (backup + binary-log replay on a scratch database; bash scripts/binlog_restore_test.sh)
